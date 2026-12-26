@@ -36,6 +36,7 @@ import os
 import shutil
 from collections import Counter
 from copy import deepcopy
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -79,13 +80,29 @@ _TITLE_26_PART_1 = (
 # pins the stored 273.4 body and has no replacement yet; its source
 # attestation carries to a successor file only when no row is added, dropped
 # or changed below the section it cites, so 273.4 gets no rows here.
-_WITHOUT_ROWS = {"snap-273-2-8-text": frozenset({"us/regulation/7/273/4"})}
+_WITHOUT_ROWS = {
+    "snap-273-2-8-text": frozenset({"us/regulation/7/273/4"}),
+    "snap-273-8-e-h": frozenset({"us/regulation/7/273/4"}),
+}
 SCOPES: dict[str, dict[str, Any]] = {
     "snap-273": {"old": _SNAP_273, "new": f"{_SNAP_273}-{REVISION}"},
     "recovery": {"old": _RECOVERY, "new": f"{_RECOVERY}-{REVISION}"},
     "snap-273-text": {"old": _SNAP_273_TEXT, "new": f"{_SNAP_273_TEXT}-{REVISION}"},
     "recovery-text": {"old": _RECOVERY_TEXT, "new": f"{_RECOVERY_TEXT}-{REVISION}"},
     "snap-273-2-8-text": {"old": _SNAP_273_TEXT_2_8, "new": f"{_SNAP_273_TEXT_2_8}-{REVISION}"},
+    # The same scope again with rows below 273.8(e), where eCFR prints
+    # (e)(2)(iv) twice, and 273.8(h), which holds a table. It takes the place of
+    # the snap-273-2-8-text successor and keeps every row of it.
+    "snap-273-8-e-h": {
+        "old": _SNAP_273_TEXT_2_8,
+        "new": f"{_SNAP_273_TEXT_2_8}-r2026-12-26-ecfr-paragraphs",
+        # The table in (h)(4) has six rows and two columns on eCFR's page, no
+        # cell merged.
+        "policy": {
+            "checked_tables": (("us/regulation/7/273/8/h/4", 6, 2),),
+            "merge_repeated_ids": True,
+        },
+    },
     "title-26-part-1": {
         "old": _TITLE_26_PART_1,
         "new": f"{_TITLE_26_PART_1}-r2026-12-22-ecfr-paragraphs",
@@ -218,6 +235,7 @@ def build(
         raise ValueError(f"unknown paragraph successor key: {key}")
     old, new = SCOPES[key]["old"], SCOPES[key]["new"]
     version_ids = bool(SCOPES[key].get("version_ids"))
+    policy = replace(policy, **SCOPES[key].get("policy", {}))
     targets = successor_targets(base, new)
     _require(not any(path.exists() for path in targets.values()), "successor output already exists")
     locked_files = _locked_files(base, lock_dir, old)
@@ -377,6 +395,7 @@ def build(
         "policy": {
             "min_section_chars": policy.min_section_chars,
             "max_depth": policy.max_depth,
+            **SCOPES[key].get("policy", {}),
         },
         "predecessor_rows": len(original),
         "successor_rows": len(updated),
